@@ -1,0 +1,48 @@
+name: Windows test build
+
+# Only on the windows-test branch: checks, then a portable Windows copy to try with JAWS and NVDA.
+on:
+  push:
+    branches: [windows-test]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  OPEN_STOMP_LIB_REF: v0.8.0
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check out open-stomp-lib next to this repo
+        shell: bash
+        run: git clone --depth 1 --branch "$OPEN_STOMP_LIB_REF" https://github.com/JackMechem/open-stomp-lib ../open-stomp-lib
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: app/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - uses: Swatinem/rust-cache@v2
+      - name: Frontend
+        working-directory: app
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Windows app (no installer)
+        working-directory: app
+        run: pnpm tauri build --no-bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-stomp-manager-accessibility-test
+          path: target/release/open-stomp-manager.exe
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
